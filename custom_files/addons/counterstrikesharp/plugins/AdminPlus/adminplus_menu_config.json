@@ -1,0 +1,9 @@
+{
+  "moveUp": "W",
+  "moveDown": "S",
+  "select": "E",
+  "back": "A",
+  "exit": "R",
+  "sliderLeft": "A",
+  "sliderRight": "D"
+}

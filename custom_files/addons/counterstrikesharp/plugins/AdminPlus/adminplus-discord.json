@@ -1,0 +1,13 @@
+{
+  "discordWebhooks": {
+    "banWebhook": "",
+    "adminActionsWebhook": "",
+    "communicationWebhook": "",
+    "serverStatusWebhook": "",
+    "connectionLogsWebhook": "",
+    "chatLogsWebhook": "",
+    "reportAndCalladminWebhook": "",
+    "reportAndCalladminWebhookMentionUserId": "@everyone",
+    "serverAddress": ""
+  }
+}

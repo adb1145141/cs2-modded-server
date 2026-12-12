@@ -1,0 +1,27 @@
+# 游戏本体（由 SteamCMD 自动下载，约 70GB）
+/server/*
+!/server/installscript.vdf
+
+# SteamCMD 工具（win.bat / install.sh 会自动下载）
+/steamcmd/
+
+# 旧备份与打包产物
+*.zip
+/modserver_zips/
+
+# 模板文件
+模板(一条指令版).txt
+
+# 自写插件的编译中间产物
+.workbuddy/**/bin/
+.workbuddy/**/obj/
+.workbuddy/**/stub-output/
+
+# 日志
+*.log
+console.log
+
+# 系统与临时文件
+tmp/
+.DS_Store
+Thumbs.db
