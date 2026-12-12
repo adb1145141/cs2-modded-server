@@ -89,11 +89,11 @@ Type in game chat. `!` and `.` prefixes both work where listed.
 | --- | --- |
 | `.p` | Request a match pause (`mp_pause_match`, applied at the next freeze time, 2 s cooldown) |
 | `.un` | Cancel the pause (`mp_unpause_match`) |
-| `!snipnb` | Preview the kill effect: nb image + nb music (only you see it) |
-| `!snipsb` | Preview the miss effect: sb image + sb music (only you see it) |
+| `!snipnb` | Preview the kill effect: Danking image + music (only you see it) |
+| `!snipsb` | Preview the miss effect: Jee image + music (only you see it) |
 | `!noisy` | Stop the music immediately and hide the image |
-| `!rtv` | Rock the vote — map change (upstream MatchZy) |
-| `!gamemode` | Vote to change game mode (upstream MatchZy) |
+| `!rtv` | Rock the vote — map change (upstream MatchZy) |(No Test)
+| `!gamemode` | Vote to change game mode (upstream MatchZy) |(No Test)
 
 ---
 
@@ -146,9 +146,9 @@ Source: `.workbuddy\sniper-plugin\` — deployed as
 
 **Rules**
 
-- A kill with **AWP / SSG08** → the original kill card stays, an *nb* image is shown
-  and *nb* music starts. Only the shooter sees / hears it.
-- Firing and **not hitting anyone** → *sb* image + *sb* music.
+- A kill with **AWP / SSG08** → the original kill card stays, an Danking image is shown
+  and Danking music starts. Only the shooter sees / hears it.
+- Firing and **not hitting anyone** → Jee image + Jee music.
 - Kill and miss are mutually exclusive: the previous track is stopped before the next
   one starts.
 - When a track has finished, the next trigger starts it again from the beginning.
