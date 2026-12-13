@@ -26,7 +26,7 @@ namespace SniperSpotlight;
 public class SniperSpotlightPlugin : BasePlugin
 {
     public override string ModuleName => "Sniper Spotlight";
-    public override string ModuleVersion => "1.4.5";
+    public override string ModuleVersion => "1.4.6";
     public override string ModuleAuthor => "WorkBuddy";
     public override string ModuleDescription => "AWP/SSG08 kill spotlight with stoppable per-player music.";
 
@@ -131,6 +131,11 @@ public class SniperSpotlightPlugin : BasePlugin
     private string _assetVersion = "1";
     private int _sosMessageId;
     private string _sosGuidField = "";
+    // 探测调度：CS2 每次大版本更新都会重排 usermessage id（1.42 起 209 不再是
+    // SosStopSoundEvent），而且插件 Load 阶段消息表还没注册完，所以不能在 Load 里探。
+    private Timer _sosProbeTimer;
+    private int _sosProbeAttempts;
+    private DateTime _sosNextScanUtc = DateTime.MinValue;
     private static string _logPath = "";
     private static readonly object _logSync = new object();
 
@@ -166,65 +171,165 @@ public class SniperSpotlightPlugin : BasePlugin
             + " sosStop=" + _cfg.UseSosStop + "@" + _cfg.SosStopMessageId
             + " grace=" + _cfg.CelebrationGraceSeconds + "s");
 
-        ProbeSosStopMessage();
+        // 延迟探测：Load 阶段 usermessage 表可能还没注册，立刻探测必然失败。
+        ScheduleSosProbe(2.0f);
     }
 
     /// <summary>
-    /// 启动时探测 SosStopSoundEvent 这条 usermessage 到底有没有、guid 字段叫什么。
-    /// 这样不用进游戏就能确认停止通道是否可用（日志里 sos probe 那一行）。
-    /// 探测结果会写进 _sosMessageId / _sosGuidField，后续停止直接用。
+    /// 延迟探测 SosStopSoundEvent：先试配置/缓存里的 id，再试部分名，最后全表扫描。
+    /// 结果写进 _sosMessageId / _sosGuidField，并落盘缓存，下次启动不用再扫。
     /// </summary>
-    private void ProbeSosStopMessage()
+    private void ScheduleSosProbe(float delay)
     {
         if (!_cfg.UseSosStop) return;
-
-        var probes = new List<(string how, UserMessage msg)>();
-        TryProbeCreate("FromId(" + _cfg.SosStopMessageId + ")", () => UserMessage.FromId(_cfg.SosStopMessageId), probes);
-        TryProbeCreate("FromPartialName('SosStopSoundEvent')", () => UserMessage.FromPartialName("SosStopSoundEvent"), probes);
-        TryProbeCreate("FromPartialName('StopSoundEvent')", () => UserMessage.FromPartialName("StopSoundEvent"), probes);
-
-        var fields = string.IsNullOrWhiteSpace(_cfg.SosStopGuidField)
-            ? new[] { "soundevent_guid", "guid", "soundevent_id", "sound_event_guid", "soundEventGuid" }
-            : new[] { _cfg.SosStopGuidField };
-
-        foreach (var (how, um) in probes)
+        _sosProbeTimer?.Kill();
+        _sosProbeTimer = AddTimer(Math.Max(0.2f, delay), () =>
         {
-            if (um == null)
+            _sosProbeTimer = null;
+            if (_sosGuidField.Length > 0) return;
+            if (ResolveSosMessage())
             {
-                Log("sos probe " + how + " -> null");
-                continue;
+                Log("sos ready: id=" + _sosMessageId + " field='" + _sosGuidField + "'");
+                return;
             }
-            string info = "sos probe " + how + " -> id=" + SafeId(um) + " name='" + SafeName(um) + "'";
-            foreach (var f in fields)
+            if (++_sosProbeAttempts < 10) ScheduleSosProbe(2.0f);
+            else Log("sos UNAVAILABLE after " + _sosProbeAttempts + " attempts -> 只能播放，停不了");
+        });
+    }
+
+    private bool ResolveSosMessage()
+    {
+        if (!_cfg.UseSosStop) return false;
+        if (_sosGuidField.Length > 0) return true;
+        if (DateTime.UtcNow < _sosNextScanUtc) return false;
+
+        // 1) 配置里的 id + 上次扫出来的缓存 id
+        var ids = new List<int>();
+        if (_cfg.SosStopMessageId > 0) ids.Add(_cfg.SosStopMessageId);
+        int cached = ReadSosIdCache();
+        if (cached > 0 && !ids.Contains(cached)) ids.Add(cached);
+
+        foreach (int id in ids)
+        {
+            UserMessage um = null;
+            try { um = UserMessage.FromId(id); }
+            catch (Exception ex)
             {
-                bool has = false;
-                string err = "";
-                try { has = um.HasField(f); }
-                catch (Exception ex) { err = " HasField:" + ex.GetType().Name; }
-                info += " [" + f + "=" + has + err + "]";
-
-                // HasField 在部分非内建消息上不可靠，直接试写一次更实在（写 0 无副作用）。
-                string w = "";
-                try { um.SetUInt(f, 0u); w += "SetUInt:ok"; }
-                catch (Exception ex) { w += "SetUInt:" + ex.GetType().Name; }
-                try { um.SetInt(f, 0); w += "/SetInt:ok"; }
-                catch (Exception ex) { w += "/SetInt:" + ex.GetType().Name; }
-                info += " {" + w + "}";
-
-                if (w.Contains(":ok") && _sosGuidField.Length == 0)
-                {
-                    _sosMessageId = SafeId(um);
-                    _sosGuidField = f;
-                }
+                Log("sos probe FromId(" + id + ") -> " + ex.GetType().Name + " " + ex.Message);
             }
-            try { string dbg = um.DebugString ?? ""; if (dbg.Length > 0) info += " debug='" + dbg + "'"; } catch { }
-            Log(info);
-            try { um.Dispose(); } catch { }
+            if (um != null && TryUseSosMessage(um, "FromId(" + id + ")")) return true;
         }
 
-        Log(_sosGuidField.Length > 0
-            ? "sos ready: id=" + _sosMessageId + " field='" + _sosGuidField + "'"
-            : "sos UNAVAILABLE -> 播放可以停不了（!noisy 只能关图）");
+        // 2) 部分名匹配（不同版本可能带 CMsg 前缀）
+        foreach (string nm in new[] { "SosStopSoundEvent", "StopSoundEvent" })
+        {
+            UserMessage um = null;
+            try { um = UserMessage.FromPartialName(nm); }
+            catch (Exception ex)
+            {
+                Log("sos probe FromPartialName('" + nm + "') -> " + ex.GetType().Name + " " + ex.Message);
+            }
+            if (um != null && TryUseSosMessage(um, "FromPartialName('" + nm + "')")) return true;
+        }
+
+        // 3) 全表扫描：id 变了就靠这一步找回来
+        if (ScanForSosMessage()) return true;
+
+        _sosNextScanUtc = DateTime.UtcNow.AddSeconds(30);
+        Log("sos UNAVAILABLE -> 播放可以停不了（!noisy 只能关图）");
+        return false;
+    }
+
+    private bool ScanForSosMessage()
+    {
+        Log("sos scan: 扫描 usermessage 1..420（版本更新后 id 会变，成功一次就缓存）");
+        var hits = new List<string>();
+        bool ok = false;
+        for (int id = 1; id <= 420 && !ok; id++)
+        {
+            UserMessage um = null;
+            try { um = UserMessage.FromId(id); }
+            catch { continue; }
+            if (um == null) continue;
+
+            string name = SafeName(um);
+            if (name.IndexOf("StopSound", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                hits.Add(id + "=" + name);
+                ok = TryUseSosMessage(um, "scan id=" + id);
+            }
+            else
+            {
+                try { um.Dispose(); } catch { }
+            }
+        }
+        Log("sos scan done: found=[" + string.Join(", ", hits) + "]"
+            + " -> id=" + _sosMessageId + " field='" + _sosGuidField + "'");
+        return ok;
+    }
+
+    private bool TryUseSosMessage(UserMessage um, string how)
+    {
+        int id = SafeId(um);
+        string name = SafeName(um);
+        string info = "sos probe " + how + " -> id=" + id + " name='" + name + "'";
+
+        if (name.IndexOf("StopSound", StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            Log(info + " (skip: 不是 StopSound 消息)");
+            try { um.Dispose(); } catch { }
+            return false;
+        }
+
+        foreach (string f in SosFieldCandidates())
+        {
+            string w;
+            try { um.SetUInt(f, 0u); w = "ok"; }
+            catch (Exception ex) { w = ex.GetType().Name; }
+            info += " [" + f + ":" + w + "]";
+
+            // 真实字段才能写进去；写别的会抛 NativeException。
+            if (w == "ok" && _sosGuidField.Length == 0)
+            {
+                _sosMessageId = id;
+                _sosGuidField = f;
+                WriteSosIdCache(id);
+            }
+        }
+
+        try
+        {
+            string dbg = um.DebugString ?? "";
+            if (dbg.Length > 0) info += " debug='" + dbg + "'";
+        }
+        catch { }
+        Log(info);
+        try { um.Dispose(); } catch { }
+        return _sosGuidField.Length > 0;
+    }
+
+    private string[] SosFieldCandidates()
+    {
+        if (!string.IsNullOrWhiteSpace(_cfg.SosStopGuidField)) return new[] { _cfg.SosStopGuidField };
+        return new[] { "soundevent_guid", "sound_event_guid", "soundevent_id", "guid" };
+    }
+
+    private string SosCachePath => Path.Combine(ModuleDirectory, "sos-message.id");
+
+    private int ReadSosIdCache()
+    {
+        try
+        {
+            if (!File.Exists(SosCachePath)) return 0;
+            string txt = File.ReadAllText(SosCachePath).Trim();
+            return int.TryParse(txt, out int v) ? v : 0;
+        }
+        catch { return 0; }
+    }
+
+    private void WriteSosIdCache(int id)
+    {
+        try { File.WriteAllText(SosCachePath, id.ToString()); } catch { }
     }
 
     private static int SafeId(UserMessage um)
@@ -377,6 +482,14 @@ public class SniperSpotlightPlugin : BasePlugin
     {
         Log("map_start " + mapName);
         HardReset("map_start");
+        // 换图后 usermessage 表可能重建：只在还没就绪时补探，
+        // 已就绪的结果不清掉，免得换图后 1 秒内的击杀又停不了。
+        if (_sosGuidField.Length == 0)
+        {
+            _sosProbeAttempts = 0;
+            _sosNextScanUtc = DateTime.MinValue;
+            ScheduleSosProbe(1.0f);
+        }
     }
 
     /// <summary>
@@ -887,8 +1000,11 @@ public class SniperSpotlightPlugin : BasePlugin
     {
         if (_sosGuidField.Length == 0)
         {
-            Log("sos stop skipped (no usable message/field) slot=" + player.Slot);
-            return false;
+            if (!ResolveSosMessage())
+            {
+                Log("sos stop skipped (no usable message/field) slot=" + player.Slot);
+                return false;
+            }
         }
 
         UserMessage um = null;
