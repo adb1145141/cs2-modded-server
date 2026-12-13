@@ -25,3 +25,7 @@ console.log
 tmp/
 .DS_Store
 Thumbs.db
+
+# 发布脚本临时凭据
+.workbuddy/tools/.hdr
+.workbuddy/tools/*_resp.json

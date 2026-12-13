@@ -55,6 +55,26 @@ EXEC=on_boot.cfg
 
 ---
 
+## 版本发布
+
+发布 tag 的命名规则固定为 `CS2-modserver-<渠道><年月日>`。
+
+| 部分 | 含义 |
+| --- | --- |
+| `CS2-modserver-` | 固定前缀 |
+| `R` | 正式版（Release） |
+| `B` | 测试版（Beta） |
+| `YYMMDD` | 打包日期 |
+
+例如 `CS2-modserver-R261213` 就是 2026-12-13 的正式版。
+
+每个 release 都附带 `CS2-modserver-<tag>.zip`：完整的整合包（配置、插件、Metamod、
+CounterStrikeSharp、狙击特效素材），不含 CS2 游戏本体。GitHub 自动生成的
+`Source code (zip)` / `Source code (tar.gz)` 只有仓库源码、没有已编译的 addons，
+想直接开服用 release 附件。
+
+---
+
 ## 仓库结构
 
 ```

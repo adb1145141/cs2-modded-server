@@ -57,6 +57,27 @@ EXEC=on_boot.cfg
 
 ---
 
+## Releases
+
+Release tags follow a fixed pattern: `CS2-modserver-<channel><YYMMDD>`.
+
+| Part | Meaning |
+| --- | --- |
+| `CS2-modserver-` | fixed prefix |
+| `R` | stable release |
+| `B` | beta build |
+| `YYMMDD` | build date |
+
+Example: `CS2-modserver-R261213` is the stable build from 2026-12-13.
+
+Every release ships `CS2-modserver-<tag>.zip` — the full modding package (configs, plugins,
+Metamod, CounterStrikeSharp, sniper-spotlight assets) without any CS2 game files.
+GitHub's auto-generated `Source code (zip)` / `Source code (tar.gz)` archives contain the
+repository sources only — no prebuilt addons — so grab the release asset for a ready-to-run
+server.
+
+---
+
 ## Repository layout
 
 ```
