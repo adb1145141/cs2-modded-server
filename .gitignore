@@ -29,3 +29,15 @@ Thumbs.db
 # 发布脚本临时凭据
 .workbuddy/tools/.hdr
 .workbuddy/tools/*_resp.json
+
+# 本地应用发布标记与临时文件
+.wbapp_*.genie
+/.workbuddy/applications.yaml
+/.workbuddy/center_zoom.png
+
+# 归档插件目录内的构建中间产物与日志
+/SniperSpotlight-已停用/**/bin/
+/SniperSpotlight-已停用/**/obj/
+/SniperSpotlight-已停用/**/build-output/
+/SniperSpotlight-已停用/**/__pycache__/
+/SniperSpotlight-已停用/**/*.log

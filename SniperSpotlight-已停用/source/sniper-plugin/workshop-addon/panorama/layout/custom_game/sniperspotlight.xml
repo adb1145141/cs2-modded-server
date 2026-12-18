@@ -1,0 +1,10 @@
+<root>
+    <styles>
+        <include src="file://{resources}/styles/custom_game/sniperspotlight.css" />
+    </styles>
+    <Panel class="SpotlightCanvas" hittest="false">
+        <Panel id="spotlight_root" class="SpotlightRoot" hittest="false">
+            <Panel id="spotlight_image" class="SpotlightImage" hittest="false" />
+        </Panel>
+    </Panel>
+</root>

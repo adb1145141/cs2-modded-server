@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>狙击高亮图片</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      background: radial-gradient(1200px 600px at 50% -10%, #1f2a3a 0%, #0e131a 60%, #0a0e13 100%);
+      color: #e8edf5;
+      padding: 40px 20px 64px;
+    }
+    header { max-width: 920px; margin: 0 auto 28px; }
+    h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: .5px; }
+    .sub { margin: 0; color: #93a1b5; font-size: 14px; line-height: 1.7; }
+    .status {
+      margin-top: 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: #16202c;
+      border: 1px solid #263445;
+      color: #9fb0c6;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #f0b429; }
+    .status.ok .dot { background: #3ddc84; }
+    .status.err .dot { background: #ff5d5d; }
+    main { max-width: 920px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+    .card {
+      background: #131b25;
+      border: 1px solid #253244;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .card img { display: block; width: 100%; height: auto; background: #0b1118; }
+    .card .meta { padding: 14px 16px 16px; }
+    .card .kicker { font-size: 12px; color: #7f90a6; letter-spacing: 1px; text-transform: uppercase; }
+    .card h2 { margin: 4px 0 6px; font-size: 20px; }
+    .card p { margin: 0 0 10px; font-size: 13px; color: #9fb0c6; line-height: 1.6; }
+    .card a { color: #7cc4ff; font-size: 12px; word-break: break-all; }
+    .banner {
+      max-width: 920px;
+      margin: 0 auto 20px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #5a2c2c;
+      background: #2a1717;
+      color: #ffb4b4;
+      font-size: 13px;
+      line-height: 1.6;
+      display: none;
+    }
+    footer { max-width: 920px; margin: 32px auto 0; color: #6f7f94; font-size: 12px; line-height: 1.7; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>狙击高亮图片</h1>
+    <p class="sub">CS2 插件 SniperSpotlight 的狙到 / 狙空照片公开展示。图片列表由云数据库提供，页面实时读取。</p>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">正在连接云服务…</span></div>
+  </header>
+
+  <div class="banner" id="banner"></div>
+  <main id="gallery"></main>
+
+  <footer>
+    <div>直链（带分享码即可直接访问）：</div>
+    <div>狙到：<a href="/nb.jpg?sharecode=HI2BDW4JNU">/nb.jpg?sharecode=HI2BDW4JNU</a></div>
+    <div>狙空：<a href="/sb.jpg?sharecode=HI2BDW4JNU">/sb.jpg?sharecode=HI2BDW4JNU</a></div>
+  </footer>
+
+  <script src="/vendor/workbuddy-cloud.js"></script>
+  <script>
+    (function () {
+      var publicConfig = {
+        endpoint: 'https://sniper-spotlight-img.app.workbuddy.host',
+        oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
+        publishableKey: 'wbpk_7rye87GOu9BKAhxX8yQ1WW_cTz76Y02xRF3YwWYJSSkU25XfE2ac7wT'
+      };
+
+      var statusEl = document.getElementById('status');
+      var statusText = document.getElementById('statusText');
+      var banner = document.getElementById('banner');
+      var gallery = document.getElementById('gallery');
+
+      var FALLBACK = [
+        {
+          kind: 'nb',
+          title: '狙到',
+          description: 'AWP 击杀成功时全场展示的选手照片',
+          image_url: '/nb.jpg?sharecode=HI2BDW4JNU'
+        },
+        {
+          kind: 'sb',
+          title: '狙空',
+          description: 'AWP 空枪时全场展示的选手照片',
+          image_url: '/sb.jpg?sharecode=HI2BDW4JNU'
+        }
+      ];
+
+      function setStatus(text, cls) {
+        statusText.textContent = text;
+        statusEl.className = 'status' + (cls ? ' ' + cls : '');
+      }
+
+      function showError(message) {
+        banner.textContent = message;
+        banner.style.display = 'block';
+        setStatus('云服务不可用，已使用本地直链兜底', 'err');
+      }
+
+      function render(items, fromCloud) {
+        gallery.textContent = '';
+        items.forEach(function (item) {
+          var card = document.createElement('article');
+          card.className = 'card';
+
+          var img = document.createElement('img');
+          img.src = item.image_url;
+          img.alt = item.title || item.kind;
+          img.loading = 'lazy';
+          img.addEventListener('error', function () {
+            showError('图片加载失败：' + (item.image_url || ''));
+          });
+          card.appendChild(img);
+
+          var meta = document.createElement('div');
+          meta.className = 'meta';
+
+          var kicker = document.createElement('div');
+          kicker.className = 'kicker';
+          kicker.textContent = fromCloud ? 'CLOUD DB · ' + (item.kind || '') : 'LOCAL FALLBACK · ' + (item.kind || '');
+          meta.appendChild(kicker);
+
+          var h2 = document.createElement('h2');
+          h2.textContent = item.title || item.kind || '';
+          meta.appendChild(h2);
+
+          var p = document.createElement('p');
+          p.textContent = item.description || '';
+          meta.appendChild(p);
+
+          var a = document.createElement('a');
+          a.href = item.image_url;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = item.image_url;
+          meta.appendChild(a);
+
+          card.appendChild(meta);
+          gallery.appendChild(card);
+        });
+      }
+
+      function init() {
+        if (!window.WorkBuddyCloud || !window.WorkBuddyCloud.createWorkBuddyCloud) {
+          render(FALLBACK, false);
+          showError('云服务 SDK 加载失败（请检查网络或稍后再试），已展示本地直链。');
+          return;
+        }
+
+        var cloud = window.WorkBuddyCloud.createWorkBuddyCloud({
+          endpoint: publicConfig.endpoint,
+          oauthRelayBaseUrl: publicConfig.oauthRelayBaseUrl,
+          publishableKey: publicConfig.publishableKey
+        });
+
+        cloud.database
+          .from('sniper_images')
+          .select('id, kind, title, description, image_url, sort_order')
+          .order('sort_order', { ascending: true })
+          .then(function (result) {
+            if (result.error) {
+              render(FALLBACK, false);
+              showError('读取云数据库失败：' + result.error.message + '。已展示本地直链。');
+              return;
+            }
+            var rows = Array.isArray(result.data) ? result.data : [];
+            if (rows.length === 0) {
+              render(FALLBACK, false);
+              showError('云数据库里还没有图片记录，已展示本地直链。');
+              return;
+            }
+            render(rows, true);
+            setStatus('云数据库已连接 · ' + rows.length + ' 张图片', 'ok');
+          })
+          .catch(function (err) {
+            render(FALLBACK, false);
+            showError('连接云服务失败：' + (err && err.message ? err.message : String(err)) + '。已展示本地直链。');
+          });
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

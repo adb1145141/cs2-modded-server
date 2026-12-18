@@ -1,0 +1,15 @@
+{
+  "EnableMusic": true,
+  "PauseSoundEvent": "matchpause.music",
+  "StopSoundEvent": "matchpause.stop",
+  "UseEmitSound": true,
+  "PauseSoundCommand": "",
+  "StopSoundCommand": "",
+  "MusicSeconds": 103.0,
+  "LoopWhilePaused": true,
+  "CheckEveryTicks": 16,
+  "StopCommand": "noisy",
+  "ResumeAfterStopSeconds": 2.0,
+  "DebugLog": true,
+  "SilenceWholePause": true
+}
